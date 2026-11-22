@@ -1,0 +1,50 @@
+# Blueprint de Render: define el backend y su base de datos.
+# Va en la RAÍZ del repositorio: la carpeta que contiene el backend y las
+# dos apps (NO dentro de la carpeta del backend).
+# Una instancia = un restaurante. Para sumar otro restaurante se repite
+# este mismo archivo con otros nombres (ver los "name").
+
+databases:
+  - name: pedidos-db
+    plan: basic-256mb
+    region: ohio
+    databaseName: pedidos
+    user: pedidos
+    # Permite conectarse desde tu PC para cargar los datos iniciales.
+    # Cuando termines de cargar, conviene dejarlo vacío (ipAllowList: [])
+    # o restringirlo a tu IP desde el panel de Render.
+    ipAllowList:
+      - source: 0.0.0.0/0
+        description: acceso externo temporal
+
+services:
+  - type: web
+    name: pedidos-api
+    runtime: node
+    region: ohio
+    plan: starter
+    # Carpeta del repositorio donde está el backend (la que tiene package.json).
+    # Los comandos de abajo corren desde ahí, y solo los cambios dentro de esa
+    # carpeta disparan un nuevo despliegue: tocar una app Flutter no redespliega.
+    rootDir: foody
+    # Se instalan también las dependencias de desarrollo porque TypeScript
+    # y Prisma hacen falta para compilar y migrar.
+    buildCommand: npm install --include=dev && npx prisma generate && npm run build
+    # Antes de cada despliegue, aplica las migraciones pendientes a la base.
+    preDeployCommand: npx prisma migrate deploy
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Render completa solo la URL interna de la base.
+      - key: DATABASE_URL
+        fromDatabase:
+          name: pedidos-db
+          property: connectionString
+      # Render genera una clave larga y aleatoria, distinta a la de tu PC.
+      - key: JWT_SECRET
+        generateValue: true
+      # Te lo pide al crear el Blueprint: es el UUID del restaurante.
+      - key: RESTAURANTE_ID
+        sync: false
