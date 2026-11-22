@@ -42,7 +42,14 @@ export async function build() {
     return reply.code(404).send({ error: 'ruta no encontrada' });
   });
 
-  await app.register(cors, { origin: true });
+  //para saber si el servicio está vivo
+  app.get('/health', async () => ({ ok: true }));
+
+  // Con CORS_ORIGINS definido, solo esos orígenes web pueden llamar a la API.
+  // Las apps nativas no usan CORS, así que esto solo afecta a versiones web.
+  await app.register(cors, {
+    origin: env.CORS_ORIGINS ? env.CORS_ORIGINS.split(',').map((o) => o.trim()) : true,
+  });
   await app.register(prismaPlugin);
 
   // Esta instancia sirve a un único restaurante (ver decisión de
