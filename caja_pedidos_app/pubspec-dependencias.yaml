@@ -1,0 +1,13 @@
+# NO reemplaza tu pubspec.yaml: son las dependencias que necesita esta app.
+# Lo más simple es instalarlas con estos comandos, parado en la carpeta del
+# proyecto (el que crea flutter create), en vez de editar el archivo a mano:
+#
+#   flutter pub add http provider shared_preferences google_fonts
+#
+# Si preferís editar el pubspec.yaml, copiá estas líneas dentro de la sección
+# "dependencies:" respetando la sangría (dos espacios, alineadas con "flutter:"):
+
+  http: ^1.2.2
+  provider: ^6.1.2
+  shared_preferences: ^2.3.2
+  google_fonts: ^6.2.1

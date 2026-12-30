@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { contarCancelacionesCliente, resumenDeCancelaciones } from '../lib/antispam.js';
 import { requireRol } from '../lib/auth.js';
 import { firmarTokenStaff } from '../lib/jwt.js';
 import { verificarPin } from '../lib/pins.js';
@@ -15,7 +16,13 @@ const mesaParamsSchema = z.object({
   restauranteId: z.string().uuid(),
   mesaId: z.string().uuid(),
 });
+const pedidoParamsSchema = z.object({
+  restauranteId: z.string().uuid(),
+  pedidoId: z.string().uuid(),
+});
 const loginBodySchema = z.object({ usuario: z.string().min(1), pin: z.string().min(1) });
+
+class NoSePuedeCancelar extends Error {}
 
 // Campos de la cuenta que se pueden mostrar. A propósito NO incluye
 // duenioToken: con ese token se puede pedir en nombre del cliente, así
@@ -28,8 +35,6 @@ const cuentaSinToken = {
   abiertaEn: true,
   cerradaEn: true,
 } as const;
-
-  
 
 // Única forma de cerrar una cuenta: el cierre y su evento van en la misma
 // transacción. Devuelve false si la cuenta ya no estaba abierta (candado:
@@ -61,7 +66,7 @@ async function cerrarCuenta(
 export default async function cajaRoutes(app: FastifyInstance) {
   const soloCaja = requireRol('caja');
   registrarRenovacion(app, 'caja');
-  
+
   app.post('/restaurantes/:restauranteId/caja/login', async (request, reply) => {
     const { restauranteId } = restauranteParamsSchema.parse(request.params);
     const { usuario, pin } = loginBodySchema.parse(request.body);
@@ -77,12 +82,14 @@ export default async function cajaRoutes(app: FastifyInstance) {
     return reply.send({ token });
   });
 
+  // Cada cuenta trae cuántas veces canceló el cliente y si hay que marcarla
+  // como "mesa con dificultades" (ver src/config/limites.ts).
   app.get(
     '/restaurantes/:restauranteId/caja/cuentas-abiertas',
     { preHandler: soloCaja },
     async (request) => {
       const { restauranteId } = restauranteParamsSchema.parse(request.params);
-      return app.prisma.cuenta.findMany({
+      const cuentas = await app.prisma.cuenta.findMany({
         where: { restauranteId, estado: 'abierta' },
         select: {
           ...cuentaSinToken,
@@ -93,6 +100,25 @@ export default async function cajaRoutes(app: FastifyInstance) {
           },
         },
       });
+
+      // Las cancelaciones de todas las cuentas, en una sola consulta.
+      const grupos = await app.prisma.evento.groupBy({
+        by: ['cuentaId'],
+        where: {
+          cuentaId: { in: cuentas.map((c) => c.id) },
+          tipo: 'pedido_cancelado',
+          payload: { path: ['por'], equals: 'cliente' },
+        },
+        _count: { _all: true },
+      });
+      const porCuenta = new Map<string | null, number>(
+        grupos.map((g) => [g.cuentaId, g._count._all] as [string | null, number]),
+      );
+
+      return cuentas.map((c) => ({
+        ...c,
+        ...resumenDeCancelaciones(porCuenta.get(c.id) ?? 0),
+      }));
     },
   );
 
@@ -113,7 +139,9 @@ export default async function cajaRoutes(app: FastifyInstance) {
         },
       });
       if (!cuenta) return reply.code(404).send({ error: 'cuenta no encontrada' });
-      return cuenta;
+
+      const cancelaciones = await contarCancelacionesCliente(app.prisma, cuentaId);
+      return { ...cuenta, ...resumenDeCancelaciones(cancelaciones) };
     },
   );
 
@@ -167,6 +195,55 @@ export default async function cajaRoutes(app: FastifyInstance) {
         return reply.code(404).send({ error: 'no hay ninguna cuenta abierta en esa mesa' });
       }
       return reply.send({ liberada: true });
+    },
+  );
+
+  // El personal cancela un pedido: lo usan cuando el cliente ya agotó sus
+  // cancelaciones, o cuando el pedido ya está en preparación. No cuenta
+  // para el tope ni para la alerta del cliente (queda registrado por: "caja").
+  app.post(
+    '/restaurantes/:restauranteId/caja/pedidos/:pedidoId/cancelar',
+    { preHandler: soloCaja },
+    async (request, reply) => {
+      const { restauranteId, pedidoId } = pedidoParamsSchema.parse(request.params);
+
+      const pedido = await app.prisma.pedido.findFirst({
+        where: { id: pedidoId, restauranteId },
+        include: { cuenta: { select: { estado: true } } },
+      });
+      if (!pedido) return reply.code(404).send({ error: 'pedido no encontrado' });
+      if (pedido.cuenta.estado !== 'abierta') {
+        return reply.code(409).send({ error: 'la cuenta de este pedido ya está cerrada' });
+      }
+
+      try {
+        const cancelado = await app.prisma.$transaction(async (tx) => {
+          const guardia = await tx.pedido.updateMany({
+            where: { id: pedidoId, estado: { in: ['recibido', 'en_preparacion'] } },
+            data: { estado: 'cancelado' },
+          });
+          if (guardia.count === 0) throw new NoSePuedeCancelar();
+
+          await tx.evento.create({
+            data: {
+              restauranteId,
+              cuentaId: pedido.cuentaId,
+              tipo: 'pedido_cancelado',
+              payload: { pedido_id: pedidoId, por: 'caja' },
+            },
+          });
+
+          return tx.pedido.findUniqueOrThrow({ where: { id: pedidoId } });
+        });
+        return reply.send(cancelado);
+      } catch (err) {
+        if (err instanceof NoSePuedeCancelar) {
+          return reply.code(409).send({
+            error: 'solo se puede cancelar un pedido que está recibido o en preparación',
+          });
+        }
+        throw err;
+      }
     },
   );
 }

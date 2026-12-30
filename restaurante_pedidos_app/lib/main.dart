@@ -4,6 +4,8 @@ import 'state/sesion_provider.dart';
 import 'screens/gracias_screen.dart';
 import 'screens/menu_screen.dart';
 import 'screens/qr_scan_screen.dart';
+import 'theme/fondo.dart';
+import 'theme/tema.dart';
 
 void main() {
   runApp(const App());
@@ -18,7 +20,9 @@ class App extends StatelessWidget {
       create: (_) => SesionProvider(),
       child: MaterialApp(
         title: 'Pedidos del restaurante',
-        theme: ThemeData(colorSchemeSeed: Colors.deepOrange, useMaterial3: true),
+        theme: construirTema(),
+        // La marca de agua queda detrás de todas las pantallas.
+        builder: (context, child) => Fondo(child: child ?? const SizedBox.shrink()),
         home: const _PantallaInicial(),
       ),
     );

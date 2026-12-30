@@ -3,6 +3,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
 import '../config/qr_payload.dart';
 import '../state/sesion_provider.dart';
+import '../theme/tema.dart';
 import 'union_manual_screen.dart';
 
 class QrScanScreen extends StatefulWidget {
@@ -18,6 +19,7 @@ class _QrScanScreenState extends State<QrScanScreen> {
 
   Future<void> _alDetectar(BarcodeCapture captura) async {
     if (_procesando) return;
+    if (captura.barcodes.isEmpty) return;
     final valor = captura.barcodes.first.rawValue;
     if (valor == null) return;
 
@@ -38,22 +40,53 @@ class _QrScanScreenState extends State<QrScanScreen> {
         apiUrl: payload.apiBaseUrl,
         restaurante: payload.restauranteId,
         mesa: payload.mesaId,
-      );      
+      );
+      // Sin navegación: al unirse, la pantalla raíz pasa sola a la carta.
     } catch (e) {
-      setState(() {
-        _error = 'No se pudo unir a la mesa: $e';
-        _procesando = false;
-      });
+      if (mounted) {
+        setState(() {
+          _error = 'No se pudo unir a la mesa: $e';
+          _procesando = false;
+        });
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Escaneá el QR de tu mesa')),
+      appBar: AppBar(title: const Text('Bienvenido')),
       body: Stack(
         children: [
           MobileScanner(onDetect: _alDetectar),
+          // Marco guía: no recibe toques, solo orienta dónde apuntar.
+          Center(
+            child: IgnorePointer(
+              child: Container(
+                width: 240,
+                height: 240,
+                decoration: BoxDecoration(
+                  border: Border.all(color: Colors.white, width: 3),
+                  borderRadius: BorderRadius.circular(28),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 24,
+            left: 24,
+            right: 24,
+            child: Text(
+              'Apuntá la cámara al código QR de tu mesa para ver la carta y hacer tu pedido',
+              textAlign: TextAlign.center,
+              style: tema.textTheme.titleMedium?.copyWith(
+                color: Colors.white,
+                shadows: const [Shadow(blurRadius: 6, color: Colors.black54)],
+              ),
+            ),
+          ),
           if (_procesando) const Center(child: CircularProgressIndicator()),
           if (_error != null)
             Positioned(
@@ -61,8 +94,8 @@ class _QrScanScreenState extends State<QrScanScreen> {
               left: 16,
               right: 16,
               child: Material(
-                color: Colors.black87,
-                borderRadius: BorderRadius.circular(8),
+                color: Paleta.cafe,
+                borderRadius: BorderRadius.circular(12),
                 child: Padding(
                   padding: const EdgeInsets.all(12),
                   child: Text(_error!, style: const TextStyle(color: Colors.white)),

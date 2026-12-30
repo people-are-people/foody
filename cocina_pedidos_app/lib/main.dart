@@ -4,6 +4,7 @@ import 'screens/login_screen.dart';
 import 'screens/tablero_screen.dart';
 import 'services/impresora_tickets.dart';
 import 'state/cocina_provider.dart';
+import 'theme/fondo.dart';
 
 void main() {
   runApp(const App());
@@ -20,7 +21,14 @@ class App extends StatelessWidget {
       create: (_) => CocinaProvider(impresora: ImpresoraSimulada()),
       child: MaterialApp(
         title: 'Cocina',
-        theme: ThemeData(colorSchemeSeed: Colors.deepOrange, useMaterial3: true),
+        theme: ThemeData(
+          colorSchemeSeed: Colors.deepOrange,
+          useMaterial3: true,
+          // Transparente: el color de fondo y la marca de agua los pone el
+          // widget Fondo (ver theme/fondo.dart), detrás de todas las pantallas.
+          scaffoldBackgroundColor: Colors.transparent,
+        ),
+        builder: (context, child) => Fondo(child: child ?? const SizedBox.shrink()),
         home: const _Inicio(),
       ),
     );

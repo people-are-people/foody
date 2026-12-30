@@ -31,7 +31,9 @@ class PedidoCliente {
   final List<PedidoItemCliente> items;
 
   PedidoCliente({required this.id, required this.estado, required this.items});
-
+  double get total =>
+      items.fold<double>(0, (suma, i) => suma + i.cantidad * i.precioUnitario);
+      
   factory PedidoCliente.fromJson(Map<String, dynamic> json) {
     final lista = json['items'] as List<dynamic>;
     return PedidoCliente(

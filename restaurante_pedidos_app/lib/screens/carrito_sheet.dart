@@ -109,6 +109,7 @@ class CarritoSheet extends StatelessWidget {
                           final messenger = ScaffoldMessenger.of(context);
                           final navigator = Navigator.of(context);
                           final estabaEditando = sesion.editando;
+                          final total = sesion.totalCarrito; // antes de enviar: después el carrito se vacía
                           final ok = estabaEditando
                               ? await sesion.guardarEdicion()
                               : await sesion.enviarPedido();
@@ -118,8 +119,8 @@ class CarritoSheet extends StatelessWidget {
                               SnackBar(
                                 content: Text(
                                   estabaEditando
-                                      ? 'Pedido modificado'
-                                      : '¡Pedido enviado a cocina!',
+                                      ? 'Pedido modificado · Total: \$${total.toStringAsFixed(2)}'
+                                      : '¡Pedido enviado a cocina! Total: \$${total.toStringAsFixed(2)}',
                                 ),
                               ),
                             );

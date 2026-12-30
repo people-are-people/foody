@@ -54,6 +54,7 @@ class _UnionManualScreenState extends State<UnionManualScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Unirse manualmente (modo prueba)')),
+      backgroundColor: Theme.of(context).colorScheme.surface,
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
